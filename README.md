@@ -1,0 +1,16 @@
+# Good Paper
+
+A resume and cover letter builder that runs entirely in the browser. No account, no server, no database.
+
+**Host it:** these are plain static files. Put them in a public GitHub repository, then Settings > Pages > Deploy from a branch > main > / (root). Any static host works.
+
+**Run it locally:** `python3 -m http.server` in this folder, then open http://localhost:8000.
+
+- `templates.js` and `pages.css`: the templates and page layout
+- `data.js`: section types, example resume, suggested phrases
+- `pdf.js`: makes the PDF from the laid-out pages, with real text
+- `app.js` and `app.css`: home screen, editor, saving
+- `sw.js`: offline support. Raise the number in `C` when you change a font, icon or vendor file.
+
+Resumes are saved in each visitor's own browser and are never uploaded.
+Fonts are under the SIL Open Font License (see `fonts/OFL-*.txt`). `vendor/` holds pdf-lib and fontkit, both MIT.

@@ -361,4 +361,9 @@ async function openLink() {
   } catch { toast('That link is incomplete. Ask for it to be sent again.'); }
 }
 loadAll(); home(); openLink(); addEventListener('hashchange', openLink);
-if ('serviceWorker' in navigator && !HOSTED && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator && !HOSTED && isSecureContext) {
+  // When a new version arrives, move to it at once on the home screen, or offer it while a resume is open. Saved resumes are not affected.
+  const had = !!navigator.serviceWorker.controller; let moved = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had || moved) return; moved = true; if (!cur && !dlg.open) location.reload(); else toast('A new version is ready', 'Reload', () => { flush(); location.reload(); }); });
+  navigator.serviceWorker.register('sw.js').then(r => document.addEventListener('visibilitychange', () => document.hidden || r.update().catch(() => { }))).catch(() => { });
+}

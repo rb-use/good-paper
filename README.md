@@ -11,7 +11,7 @@ A resume and cover letter builder that runs entirely in the browser. No account,
 - `paste.js`: turns pasted text into resume sections, and holds the request people can copy into an AI
 - `pdf.js`: makes the PDF from the laid-out pages, with real text
 - `app.js` and `app.css`: home screen, editor, saving
-- `sw.js`: offline support. Raise the number in `C` when you change a font, icon or vendor file.
+- `sw.js`: offline support. For every update, raise the number in `C` and the matching `?v=` numbers in `index.html`, so browsers pick up the new files at once.
 
 Resumes are saved in each visitor's own browser and are never uploaded.
 Fonts are under the SIL Open Font License (see `fonts/OFL-*.txt`). `vendor/` holds pdf-lib and fontkit, both MIT.

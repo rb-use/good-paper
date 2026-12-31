@@ -191,7 +191,7 @@ function layout(r, stage, kind = 'resume') {
   stage.replaceChildren();
   const ph = photoHTML(r, T), ct = contacts(d);
   const headMain = !letter && T.head === 'side', sideContact = two && T.contact === 'side';
-  let main = [], side = [], intro = '';
+  let main = [], side = [];
   if (letter) {
     const L = r.letter || {}, x = (t, c = '') => has(t) && main.push({ h: `<div class="b tx ${c}">${esc(t).replace(/\n/g, '<br>')}</div>` });
     x(L.date, 'ld'); x([L.to, L.role, L.company, L.address].filter(has).join('\n'), 'la'); x(L.subject, 'ls');
@@ -199,16 +199,21 @@ function layout(r, stage, kind = 'resume') {
   } else {
     if (headMain) { main.push({ h: `<div class="b hd inl">${nameHTML(d)}</div>` }); if (ph) side.push({ h: `<div class="b pw">${ph}</div>` }); }
     if (sideContact && ct.length) side.push({ keep: true, h: `<div class="b h"><span>${esc(r.contactTitle || 'Contact')}</span></div>` }, ...ct.map(c => ({ h: `<div class="b cb">${c}</div>` })));
-    // a short profile sits under the name; a long one stays a normal section so it can run over pages
-    const top = T.art && r.sections.find(s => s.k === 'summary' && !s.off && richText(s.html) && richText(s.html).length <= 420);
-    if (top) intro = richLines(top.html).map(l => `<div class="in1">${l.h}</div>`).join('');
+    // Illustrated template: name, title and profile open the wide column, so whatever follows closes up under them at any length.
+    // The narrow column starts lower, clear of the photo. A short profile is set larger.
+    const top = T.art && r.sections.find(s => s.k === 'summary' && !s.off && richText(s.html));
+    if (T.art) {
+      const short = top && richText(top.html).length <= 420, L = top ? descBlocks(top.html) : [];
+      main.push({ h: `<div class="b hd inl"><div class="hn">${nameHTML(d)}${short ? L.map(b => b.h.replace('class="b ', 'class="in1 ')).join('') : ''}</div></div>` });
+      if (!short) main.push(...L.map(b => ({ h: b.h.replace('class="b ', 'class="b in2 ') })));
+    }
     for (const s of r.sections) if (s !== top) (two && isSide(s, T) ? side : main).push(...sectionBlocks(s, T, r, two && isSide(s, T)));
   }
   const make = () => {
     const n = pages.length, p = pageShell(r, T, n, letter);
     const inHead = letter || T.contact === 'head' || !two ? `<div class="cl">${ct.join('')}</div>` : '';
-    const header = !n && (letter || !headMain) ? `<div class="hd">${letter || T.art ? '' : ph}<div class="hn">${nameHTML(d)}${inHead}${intro}</div></div>` : '';
-    p.innerHTML = `${T.art ? artHTML(r, n, letter) : ''}${two ? '<div class="sbg"></div>' : ''}${header}<div class="bd">${two ? '<div class="col sd"></div>' : ''}<div class="col mn"></div></div>`;
+    const header = !n && (letter || !(headMain || T.art)) ? `<div class="hd">${letter || T.art ? '' : ph}<div class="hn">${nameHTML(d)}${inHead}</div></div>` : '';
+    p.innerHTML = `${T.art ? artHTML(r, n, letter) : ''}${two ? '<div class="sbg"></div>' : ''}${header}<div class="bd">${two && T.cols === 'left' ? '<div class="col sd"></div>' : ''}<div class="col mn"></div>${two && T.cols === 'right' ? '<div class="col sd"></div>' : ''}</div>`;
     stage.append(p); pages.push(p); return p;
   };
   const flow = (blocks, sel) => {
@@ -226,6 +231,12 @@ function layout(r, stage, kind = 'resume') {
       i += k; n++; if (k) tries = 0;
     }
   };
-  make(); flow(main, '.mn'); if (two) flow(side, '.sd');
+  make();
+  if (T.art && !letter) { // when the opening nearly reaches the narrow column's first heading, line the two up
+    const m = pages[0].querySelector('.mn'); m.innerHTML = main[0].h; const h = m.firstElementChild.getBoundingClientRect().height, to = 346;
+    if (h < to && h > to - 80 && !main[1]?.h.includes(' in2 ')) main[0].h = main[0].h.replace('class="b hd inl"', `class="b hd inl al" style="min-height:${to}px"`);
+    m.replaceChildren();
+  }
+  flow(main, '.mn'); if (two) flow(side, '.sd');
   return pages;
 }

@@ -12,7 +12,7 @@ LINKEDIN:
 WEBSITE:
 
 ## PROFILE
-Two to four sentences.
+Two or three short sentences, under 60 words in total.
 
 ## WORK
 Job title | Employer | City | Start | End

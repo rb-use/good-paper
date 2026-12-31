@@ -8,6 +8,7 @@ A resume and cover letter builder that runs entirely in the browser. No account,
 
 - `templates.js` and `pages.css`: the templates and page layout
 - `data.js`: section types, example resume, suggested phrases
+- `paste.js`: turns pasted text into resume sections, and holds the request people can copy into an AI
 - `pdf.js`: makes the PDF from the laid-out pages, with real text
 - `app.js` and `app.css`: home screen, editor, saving
 - `sw.js`: offline support. Raise the number in `C` when you change a font, icon or vendor file.

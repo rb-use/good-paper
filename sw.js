@@ -1,5 +1,5 @@
 // Works offline: uses the network first so updates show up, and falls back to the saved copy.
-const C = 'good-paper-3', FILES = ['./', 'app.css', 'pages.css', 'app.js', 'templates.js', 'data.js', 'pdf.js', 'manifest.webmanifest', 'vendor/pdf-lib.min.js', 'vendor/fontkit.umd.min.js', 'icons/icon-192.png', 'fonts/archivox-b.ttf',
+const C = 'good-paper-4', FILES = ['./', 'app.css', 'pages.css', 'app.js', 'templates.js', 'data.js', 'paste.js', 'pdf.js', 'manifest.webmanifest', 'vendor/pdf-lib.min.js', 'vendor/fontkit.umd.min.js', 'icons/icon-192.png', 'fonts/archivox-b.ttf',
   ...['inter', 'figtree', 'lato', 'montserrat', 'serif4', 'garamond'].flatMap(f => ['r', 'b', 'i', 'bi'].map(s => `fonts/${f}-${s}.ttf`))];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('good-paper-') && x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));

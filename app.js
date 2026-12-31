@@ -116,7 +116,7 @@ const rich = (path, label, html, ph, phrases) => `<div class="fl w2 rt"><span id
 
 function drawPane() {
   const p = $('.pane'), y = p.scrollTop, r = cur, seg = `<div class="seg">${[['resume', 'Resume'], ['letter', 'Cover letter']].map(([k, l]) => `<button data-act="kind" data-v="${k}" aria-pressed="${ui.kind === k}">${l}</button>`).join('')}</div>`;
-  p.innerHTML = ui.tab === 'design' ? design() : seg + (ui.kind === 'letter' ? letterForm() : `<div class="meter"></div>${personal()}${r.sections.map(secHTML).join('')}<div class="h3">Add a section</div><div class="adds" style="margin-top:0">${Object.entries(KINDS).filter(([k, v]) => v.multi || !r.sections.some(s => s.k === k)).map(([k, v]) => `<button class="chip" data-act="addsec" data-v="${k}">${v.title}</button>`).join('')}</div>`);
+  p.innerHTML = ui.tab === 'design' ? design() : seg + (ui.kind === 'letter' ? letterForm() : `<div class="meter"></div>${personal()}${r.sections.map(secHTML).join('')}<div class="h3">Add a section</div><div class="adds" style="margin-top:0">${Object.entries(KINDS).filter(([k, v]) => v.multi || !r.sections.some(s => s.k === k)).map(([k, v]) => `<button class="chip" data-act="addsec" data-v="${k}">${v.title}</button>`).join('')}</div><p class="note extra">Already have the text? <button class="now" data-act="paste">Paste it from an AI or a document</button></p>`);
   p.scrollTop = y; if (ui.tab === 'design') { const base = r; $$('.dg .tp').forEach(b => thumb($('.sheet', b), { ...base, tpl: b.dataset.v, accent: '', font: '' })); } meter();
 }
 function meter() {
@@ -141,7 +141,7 @@ function secHTML(s, n) {
     else {
       if (K.rows) b += s.items.map((i, j) => `<div class="rw" data-item="${i.id}"><input class="in" data-p="i.${s.id}.${i.id}.a" value="${esc(i.a)}" placeholder="${j ? '' : K.f[0][2]}" aria-label="${K.f[0][1]}">${s.k === 'langs' ? `<select class="in" data-p="i.${s.id}.${i.id}.b" aria-label="Level">${LANG_LEVELS.map(l => `<option ${l === i.b ? 'selected' : ''} value="${l}">${l || 'Level'}</option>`).join('')}</select>` : `<select class="in" data-p="i.${s.id}.${i.id}.lv" aria-label="Level">${LEVELS.map((l, k) => `<option value="${k}" ${k === (i.lv || 0) ? 'selected' : ''}>${l || 'No level'}</option>`).join('')}</select>`}<button class="ib" data-act="delitem" aria-label="Remove">${I.x}</button></div>`).join('');
       else b += s.items.map((i, j) => itemHTML(s, i, j, K)).join('');
-      b += `<div class="adds"><button class="btn soft" data-act="additem">${I.plus}${K.add}</button></div>`;
+      b += `<div class="adds"><button class="btn soft" data-act="additem">${I.plus}${K.add}</button><button class="now" data-act="pastelist">Paste several</button></div>`;
     }
     b += '</div>';
   }
@@ -243,6 +243,9 @@ const act = {
   fmt: b => { const c = $('.ce', b.closest('.rt')); if (!c.contains(document.activeElement) && document.activeElement !== c) c.focus(); document.execCommand(b.dataset.v); c.dispatchEvent(new Event('input', { bubbles: true })); },
   phrases: b => { phraseFor = $('.ce', b.closest('.rt')).dataset.r; phraseDlg(phraseCat); }, phcat: b => phraseDlg(b.dataset.v),
   phrase: b => { const [o, k] = target(phraseFor); if (!o) return; o[k] = cleanRich(o[k] + li(esc(b.textContent))); b.disabled = true; const c = $(`[data-r="${phraseFor}"]`); if (c) c.innerHTML = o[k]; changed(true); },
+  paste: () => pasteDlg(), copyprompt: b => copyText(AI_PROMPT($('#pabout').value), $('#pprompt'), b),
+  readpaste: () => { pasted = $('#ptext').value; found = readResume(pasted); reviewDlg(); }, pasteback: () => pasteDlg(), pastemode: b => { pasteMode = b.dataset.v; $$('[data-act=pastemode]', dlg).forEach(x => x.setAttribute('aria-pressed', x === b)); },
+  usepaste: () => usePaste(), pastelist: b => listDlg(secOf(b)), uselist: () => useList(),
   photo: () => $('#pickPhoto').click(), nophoto: () => { cur.d.photo = ''; undoable('Photo removed'); },
   starter: () => { const l = cur.letter, d = cur.d; l.date ||= today(); l.sign ||= 'Sincerely,\n' + (d.name || 'Your name'); l.html = cleanRich(`<p>Dear ${esc(l.to || 'Hiring Manager')},</p><p>I am applying for the [job title] role${l.company ? ' at ' + esc(l.company) : ''}. I am ${d.title ? 'an experienced ' + esc(d.title.toLowerCase()) : 'a [your current role]'} and I am interested because [reason].</p><p>In my last role I [your best result, with a number]. I also [a second strength the job advert asks for].</p><p>I would be glad to talk about how I can help. Thank you for your time.</p>`); redraw(); },
   tpl: b => { cur.tpl = b.dataset.v; cur.accent = cur.font = cur.skill = ''; redraw(); }, accent: b => { cur.accent = b.dataset.v; redraw(); }, font: b => { cur.font = b.dataset.v; redraw(); }, skill: b => { cur.skill = b.dataset.v; redraw(); }, paper: b => { cur.paper = b.dataset.v; redraw(); },
@@ -255,6 +258,56 @@ function addItem(s) {
   if (KINDS[s.k].rows || s.k === 'refs' || !s.items.length) s.items.push(i); else s.items.unshift(i); // newest job first
   ui.item = i.id; redraw(); const f = $(`[data-p="i.${s.id}.${i.id}.a"]`); f?.focus({ preventScroll: true }); f?.closest('.it,.rw').scrollIntoView({ block: 'nearest' });
 }
+// ---------- quick paste (the reading itself is in paste.js)
+let pasted = '', aboutMe = '', found = null, pasteMode = 'add', listFor = '';
+async function copyText(t, box, b) { try { await navigator.clipboard.writeText(t); b.textContent = 'Copied. Now paste it into any AI'; setTimeout(() => { b.textContent = 'Copy the request'; }, 5000); } catch { box.value = t; box.hidden = false; box.focus(); box.select(); } }
+function pasteDlg() {
+  sheetDlg(`<h2>Paste your resume text</h2><p class="note">Use an AI answer, an old resume or your own notes. You can check it before anything changes.</p>
+    <details class="ask" ${aboutMe ? 'open' : ''}><summary>Need the text? Ask an AI for it</summary><label class="fl"><span>About you (optional)</span><textarea class="in" id="pabout" rows="3" placeholder="Jobs, schools, skills, and the job you want">${esc(aboutMe)}</textarea></label><button class="btn soft" data-act="copyprompt">Copy the request</button><p class="note">Paste it into any AI, then copy the whole answer back here.</p><textarea class="in" id="pprompt" rows="4" readonly hidden aria-label="Request to copy"></textarea></details>
+    <label class="fl" style="margin-top:14px"><span>Text to use</span><textarea class="in" id="ptext" rows="8" placeholder="Paste here">${esc(pasted)}</textarea></label><div class="st"><button class="btn" id="pgo" data-act="readpaste" ${pasted.trim() ? '' : 'disabled'}>Check it</button></div>`);
+}
+const LABEL = { name: 'Name', title: 'Job title', email: 'Email', phone: 'Phone', city: 'City', linkedin: 'LinkedIn', site: 'Website' };
+const filled = s => KINDS[s.k].text ? !!richText(s.html) : s.items.some(itemFull), homeOf = f => cur.sections.find(s => s.k === f.k && (f.k !== 'custom' || s.title.trim().toLowerCase() === f.title.trim().toLowerCase()));
+function reviewDlg() {
+  const { d, list } = found, keys = Object.keys(LABEL).filter(k => d[k]), clash = keys.some(k => has(cur.d[k]) && cur.d[k] !== d[k]) || list.some(f => homeOf(f) && filled(homeOf(f)));
+  if (!keys.length && !list.length) return sheetDlg('<h2>Nothing to fill in yet</h2><p class="note">I could not find resume sections in that text. It works best with headings such as Work, Education, Skills and References.</p><div class="st"><button class="btn" data-act="pasteback">Go back to the text</button></div>');
+  const row = (i, t, n, body) => `<li><label class="ck"><input type="checkbox" data-f="${i}" checked><span>${esc(t)}${n ? ` <small>${n}</small>` : ''}</span></label><div class="pv">${body}</div></li>`;
+  const line = (k, i) => `<div>${esc([i.a, k === 'skills' ? LEVELS[i.lv] : i.b, i.c, [i.from, i.to].filter(has).join(' – ')].filter(has).join(', ') || richText(i.html).slice(0, 140))}${i.a && i.html ? ` <small>${KINDS[k].phrases || k === 'vol' || k === 'projects' ? `${richLines(i.html).length} ${richLines(i.html).length === 1 ? 'point' : 'points'}` : esc(richText(i.html).slice(0, 90))}</small>` : ''}</div>`;
+  sheetDlg(`<h2>Check what was found</h2><p class="note">Untick anything you don't want. You can edit it all afterwards.</p><ul class="fnd">${keys.length ? row('d', 'Personal details', 0, keys.map(k => `<div>${LABEL[k]}: ${esc(d[k])}</div>`).join('')) : ''}${list.map((f, i) => row(i, f.title, f.items ? f.items.length : 0, f.items ? f.k === 'skills' ? `<div>${f.items.map(x => esc(x.a)).join(', ')}</div>` : f.items.map(x => line(f.k, x)).join('') : esc(richText(f.html)))).join('')}</ul>
+    ${/\[[^\]\n]{2,}\]/.test(list.map(f => richText(f.html) + (f.items || []).map(i => [i.a, i.b, i.c, i.from, i.to, richText(i.html)].join(' ')).join(' ')).join(' ')) ? '<p class="warn">Some text is still in [brackets]. Fill those in after adding.</p>' : ''}
+    ${clash ? `<div class="h3">You already have some of this</div><div class="seg" style="margin-bottom:6px"><button data-act="pastemode" data-v="add" aria-pressed="${pasteMode === 'add'}">Keep and add</button><button data-act="pastemode" data-v="replace" aria-pressed="${pasteMode === 'replace'}">Replace</button></div><p class="note">Keep and add never changes what you wrote. Replace swaps the ticked parts for the new text.</p>` : ''}
+    <div class="st"><button class="btn" data-act="usepaste">Add to my resume</button><button class="btn alt" data-act="pasteback">Back to the text</button></div>`);
+  dlg.scrollTop = 0; if (!clash) pasteMode = 'add';
+}
+function usePaste() {
+  const on = new Set($$('[data-f]', dlg).filter(x => x.checked).map(x => x.dataset.f)), swap = pasteMode === 'replace'; clearTimeout(hTimer); commit(); const before = at;
+  if (on.has('d')) for (const [k, v] of Object.entries(found.d)) if (swap || !has(cur.d[k])) cur.d[k] = v;
+  found.list.forEach((f, n) => {
+    if (!on.has(String(n))) return; let s = homeOf(f); if (!s) { s = section(f.k, { title: f.title }); cur.sections.push(s); }
+    const kept = s; if (KINDS[f.k].text) { if (swap || !filled(kept)) { kept.html = f.html; kept.off = false; } return; }
+    kept.items = swap ? f.items : mergeItems(f.k, kept.items, f.items); kept.off = false;
+  });
+  ui.open = ''; ui.item = ''; dlg.close(); redraw(); $('.pane').scrollTop = 0; pasted = '';
+  if (at > before) toast('Added to your resume', 'Undo', () => cur && step(-1)); else toast('Your resume already had all of that');
+}
+const mergeItems = (k, have, add) => { const old = have.filter(itemFull), keys = new Set(old.map(i => keyOf(k, i))); return [...old, ...add.filter(i => !keys.has(keyOf(k, i)))]; };
+const LISTPH = { skills: 'Teamwork, Excel, Driving', langs: 'English (Native), Spanish (Basic)', refs: 'Full name, Manager at Company, email, phone', certs: 'First Aid, Red Cross, 2024', work: 'Job title | Employer | City | Start | End\n- What you did' };
+function listDlg(s) {
+  listFor = s.id; const rows = KINDS[s.k].rows, one = ['refs', 'certs'].includes(s.k);
+  sheetDlg(`<h2>Paste several: ${esc(s.title)}</h2><p class="note">${rows ? 'Separate them with commas or new lines.' : one ? 'Put each one on its own line.' : 'Start each one on a new line, with its bullet points under it.'}</p><textarea class="in" id="plist" rows="7" style="margin-top:12px" aria-label="Text to paste" placeholder="${esc(LISTPH[s.k] || KINDS[s.k].f.slice(0, 2).map(f => f[1]).join(' | '))}"></textarea><div class="pv" id="pfound" aria-live="polite"></div><div class="st"><button class="btn" id="plgo" data-act="uselist" disabled>Add</button></div>`);
+  $('#plist').focus();
+}
+function listFound() { const s = cur.sections.find(x => x.id === listFor), all = readList(s.k, $('#plist').value), fresh = mergeItems(s.k, s.items, all).slice(s.items.filter(itemFull).length); return { s, all, fresh }; }
+function listPreview() {
+  const { s, all, fresh } = listFound(), b = $('#plgo'); b.disabled = !fresh.length; b.textContent = fresh.length ? `Add ${fresh.length}` : 'Add';
+  $('#pfound').innerHTML = fresh.map(i => `<div>${esc([i.a, s.k === 'skills' ? LEVELS[i.lv] : i.b, i.c, [i.from, i.to].filter(has).join(' – ')].filter(has).join(', '))}${i.html ? ` <small>${esc(richText(i.html).slice(0, 90))}</small>` : ''}</div>`).join('') + (all.length > fresh.length ? `<div><small>${all.length - fresh.length} already in your list</small></div>` : '');
+}
+function useList() { const { s, fresh } = listFound(); if (!fresh.length) return; s.items = [...s.items.filter(itemFull), ...fresh]; ui.open = s.id; ui.item = ''; dlg.close(); undoable(`Added ${fresh.length}`); }
+dlg.addEventListener('input', e => { const t = e.target; if (t.id === 'ptext') { pasted = t.value; $('#pgo').disabled = !t.value.trim(); } if (t.id === 'pabout') aboutMe = t.value; if (t.id === 'plist') listPreview(); });
+dlg.addEventListener('paste', e => {
+  const t = e.target; if (t.id !== 'ptext' && t.id !== 'plist') return; const h = e.clipboardData.getData('text/html'); if (!/<(li|h[1-6]|table)\b/i.test(h)) return;
+  e.preventDefault(); t.setRangeText(htmlToText(h), t.selectionStart, t.selectionEnd, 'end'); t.dispatchEvent(new Event('input', { bubbles: true }));
+});
 const show = id => $(id === 'd' ? '.sec' : `[data-sec="${id}"]`)?.scrollIntoView({ block: 'start' });
 let phraseFor = '', phraseCat = 'Any job';
 function phraseDlg(cat) { phraseCat = cat; sheetDlg(`<h2>Suggestions</h2><p class="note">Tap to add, then edit so it is true for you. Replace anything in [brackets].</p><select class="in" id="phsel" style="margin-top:12px" aria-label="Type of work">${Object.keys(PHRASES).map(k => `<option ${k === cat ? 'selected' : ''}>${k}</option>`).join('')}</select><ul class="pl">${PHRASES[cat].map(p => `<li><button data-act="phrase">${esc(p)}</button></li>`).join('')}</ul><div class="st"><button class="btn" data-act="close">Done</button></div>`); }

@@ -4,6 +4,7 @@
 html,body{height:100%}html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3,p{margin:0}
+[hidden]{display:none!important}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0;-webkit-tap-highlight-color:transparent}
 :focus-visible{outline:3px solid var(--foc);outline-offset:2px}
@@ -87,6 +88,9 @@ textarea.in{font-family:inherit;color:inherit;line-height:1.5;resize:vertical;di
 .ck{display:flex;align-items:center;gap:10px;min-height:46px;font-weight:700}.ck input{width:22px;height:22px;accent-color:var(--btn)}
 .note{font-size:15px;color:var(--dim)}
 
+dialog .btn.soft{margin-top:10px}.extra{margin-top:26px;border-top:1px solid var(--line);padding-top:12px}.extra .now{text-align:left}.adds .now{padding:0 8px}
+.ask{background:var(--soft);border-radius:12px;padding:0 14px;margin-top:14px}.ask summary{min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer}.ask summary::after{content:"+";margin-left:auto;font-size:22px}.ask[open] summary::after{content:"\2212"}.ask[open]{padding-bottom:12px}.ask .note{margin-top:8px}.ask .btn{background:var(--bg)}
+.fnd{list-style:none;margin:12px 0 0;padding:0}.fnd li{border-top:1px solid var(--line);padding-bottom:10px}.fnd .pv{padding-left:32px;margin-top:-4px}.pv{font-size:15px;line-height:1.45;overflow-wrap:anywhere}.pv div{margin-top:4px}.pv small,.ck small{font-size:14px;font-weight:400;color:var(--dim)}#pfound{max-height:200px;overflow:auto;margin-top:8px}
 dialog{border:0;border-radius:16px;padding:22px;width:min(480px,calc(100vw - 24px));max-height:calc(100dvh - 32px);overflow:auto;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgb(0 0 0/.35)}dialog::backdrop{background:rgb(0 0 0/.5)}
 dialog h2{font-size:24px;line-height:1.15;margin-bottom:8px;padding-right:40px}dialog .x{position:absolute;right:12px;top:12px}dialog .st{display:grid;gap:10px;margin-top:16px}dialog .btn{width:100%}
 .pl{list-style:none;margin:12px 0 0;padding:0}.pl button{display:block;width:100%;text-align:left;padding:12px 0;border-top:1px solid var(--line);min-height:48px;line-height:1.35}.pl button[disabled]{opacity:.45}

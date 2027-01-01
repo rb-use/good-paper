@@ -230,3 +230,91 @@ function htmlToText(html) {
   } };
   walk(new DOMParser().parseFromString(html, 'text/html').body); return o.replace(/\n{3,}/g, '\n\n').trim();
 }
+
+// ---------- cover letters
+// What the AI may use from the resume. Contact details and references are left out on purpose.
+function resumeFacts(r) {
+  const o = [], dates = i => [i.from, i.to].filter(has).join(' - ');
+  if (has(r.d.name)) o.push('Name: ' + r.d.name); if (has(r.d.title)) o.push('Job title: ' + r.d.title);
+  for (const s of r.sections) {
+    if (s.off || s.k === 'refs') continue;
+    if (s.html !== undefined && !s.items) { if (richText(s.html)) o.push('', s.title + ':', ...richLines(s.html).map(l => l.t.trim())); continue; }
+    const it = s.items.filter(itemFull); if (!it.length) continue; o.push('', s.title + ':');
+    if (s.k === 'skills' || s.k === 'langs') o.push(it.map(i => i.a + (s.k === 'langs' && i.b ? ` (${i.b})` : '')).join(', '));
+    else for (const i of it) o.push([i.a, i.b, i.c, dates(i)].filter(has).join(', '), ...richLines(i.html).map(l => '- ' + l.t.trim()));
+  }
+  return o.join('\n').trim();
+}
+const AI_LETTER = (r, job) => `Write a cover letter for me. Reply with one plain text code block in exactly this layout, and nothing else.
+
+TO: name of the person, or Hiring Manager
+COMPANY:
+ADDRESS:
+SUBJECT:
+
+LETTER:
+Dear ...,
+
+Three or four short paragraphs, under 250 words in total, with a blank line between them.
+
+Sincerely,
+${r.d.name.trim() || '[Your name]'}
+
+Rules:
+- Use only facts from my resume below. Do not invent employers, results or numbers. Where something is missing, write it in [brackets] so I can fill it in.
+- Match my experience to what the job asks for. Plain, natural wording, no cliches.
+- Leave a line empty if you do not know it.
+
+The job:
+${job.trim() || '[Paste the job advert here, or write the job title and company]'}
+
+My resume:
+${resumeFacts(r) || '[Write your jobs, schools and skills here]'}`;
+
+const GREET = /^(dear\b|to whom it may concern|hello\b|hi\b|good (morning|afternoon|day)\b)/i;
+const CLOSE = /^(yours\b|sincerely|kind(est)? regards|best( regards| wishes)?\b|warm(est)? regards|regards|respectfully|many thanks|thank you|thanks|with (thanks|appreciation|gratitude|best wishes|kind regards))/i;
+const LFIELD = [['to', /^(to|recipient|addressed to|hiring manager|contact( person)?|name of recipient)$/], ['company', /^(company|company name|organi[sz]ation|employer)$/], ['address', /^(address|company address|location)$/], ['subject', /^(subject|subject line|re|regarding)$/], ['date', /^date$/]];
+const LDATE = new RegExp(`^(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\\s+)?(?:${MON}\\d{1,2}(?:st|nd|rd|th)?,?\\s+\\d{4}|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MON}\\d{4}|\\d{1,4}[/.-]\\d{1,2}[/.-]\\d{1,4})$`, 'i');
+
+// Returns only the parts it found: { to, company, address, subject, date, html, sign }
+function readLetter(text, me = {}) {
+  const mine = s => String(s).replace(/\[(?:your |my )?(?:full )?name\]/gi, m => me.name?.trim() || m);
+  let L = toLines(mine(text)).map(l => l.trim()); const o = {}, short = s => s.length < 60;
+  const set = (k, v) => { v = value(v); if (v && !o[k]) o[k] = v.slice(0, 200); };
+  const g = L.findIndex(l => GREET.test(plain(l.replace(/^(#+\s*)?(?:cover )?letter\s*:\s*/i, ''))) && plain(l).length < 90);
+  const mark = L.findIndex(l => /^(#+\s*)?(\*\*)?(cover )?letter(\s+body)?\s*:?(\*\*)?:?$/i.test(l)), start = g >= 0 ? g : mark + 1;
+  // above the greeting: labelled fields, or a typed letterhead where whatever follows the date is the recipient
+  const free = []; let dated = -1;
+  for (const raw of L.slice(0, start)) {
+    const s = plain(raw.replace(/^#+\s*/, '')); if (!s) { free.push(''); continue; }
+    const m = s.match(/^([^:]{2,24}):\s*(.*)$/), f = m && LFIELD.find(x => x[1].test(m[1].trim().toLowerCase()));
+    if (f) { set(f[0], m[2]); continue; } if (m || CHAT.test(s) || /^(cover )?letter$/i.test(s)) continue;
+    if (LDATE.test(s)) { set('date', s); dated = free.length; continue; }
+    if (/^\[date\]$/i.test(s)) { dated = free.length; continue; }
+    free.push(EMAIL.test(s) || PHONE.test(s) || /^(https?:|www\.|linkedin)/i.test(s) ? '' : s);
+  }
+  if (dated >= 0 && !o.to && !o.company) {
+    const b = free.slice(dated).map(value).filter(Boolean).filter(x => x !== me.name?.trim());
+    if (b.length) { let to = b.shift(); if (b.length && /\b(manager|recruit\w*|director|head|lead|officer|team|coordinator|hr|human resources|ceo|owner|principal)\b/i.test(b[0])) to += ', ' + b.shift(); set('to', to); if (b.length) set('company', b.shift()); set('address', b.join(', ')); }
+  }
+  L = L.slice(start); if (g >= 0) L[0] = L[0].replace(/^(#+\s*)?(?:cover )?letter\s*:\s*/i, '');
+  L = L.filter((l, i) => { const m = i < 6 && plain(l).match(/^(subject|re|regarding)\s*:\s*(.+)$/i); if (m) set('subject', m[2]); return !m; });
+  // the closing is the last short "Sincerely," style line; the name sits under it and anything after is chat or contact details
+  let end = -1; L.forEach((l, i) => { const s = plain(l); if (i && CLOSE.test(s) && s.length < 40 && !/[.!?]$/.test(s)) end = i; });
+  if (end > 0) {
+    let [c, ...inline] = plain(L[end]).split(/,\s+/); const names = [...inline, ...L.slice(end + 1).map(plain)].filter(s => s && short(s) && !CHAT.test(s) && !EMAIL.test(s) && !PHONE.test(s) && !/[:?!]|^(www|https?|linkedin|p\.?s\b)/i.test(s) && !/\.$/.test(s)).slice(0, 1);
+    o.sign = c.replace(/,?$/, ',') + '\n' + (names[0] || me.name?.trim() || ''); L = L.slice(0, end);
+  } else { while (L.length && (!L.at(-1) || CHAT.test(plain(L.at(-1))))) L.pop(); }
+  if (g < 0) while (L.length && (!L[0] || CHAT.test(plain(L[0])))) L.shift();
+  const P = []; let open = false;
+  for (const l of L) {
+    if (!l) { open = false; continue; }
+    if (BULLET.test(l)) { P.push([1, l.replace(BULLET, '')]); open = false; continue; }
+    const last = P.at(-1); // lines cut at a fixed width are joined again; a finished sentence or a long line ends its paragraph
+    if (open && last.w >= 45 && last.w <= 100) last[1] += ' ' + l; else P.push([0, l]);
+    P.at(-1).w = l.length; open = !(GREET.test(plain(l)) && l.length < 90);
+  }
+  const html = cleanRich(P.map(([b, x]) => b ? `<ul><li>${sentence(x)}</li></ul>` : `<p>${sentence(x.replace(/^#+\s*/, ''))}</p>`).join(''));
+  if (richText(html).length >= 60) o.html = html; else { delete o.sign; if (!Object.keys(o).some(k => k === 'to' || k === 'company' || k === 'subject')) return {}; }
+  return o;
+}

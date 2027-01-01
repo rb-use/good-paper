@@ -104,7 +104,7 @@ const when = t => { const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new 
 // ---------- editor
 let ui = { tab: 'edit', kind: 'resume', open: 'd', item: '' };
 function edit(r, push = true) {
-  cur = r; hist = [snap()]; at = 0; ui = { tab: 'edit', kind: 'resume', open: 'd', item: '' }; if (push) try { history.pushState({ ed: 1 }, ''); } catch { }
+  cur = r; pasted = aboutMe = letterText = advert = ''; hist = [snap()]; at = 0; ui = { tab: 'edit', kind: 'resume', open: 'd', item: '' }; if (push) try { history.pushState({ ed: 1 }, ''); } catch { }
   document.title = r.name + ' - Good Paper';
   app.innerHTML = `<div class="ed"><header class="bar"><button class="ib" data-act="home" aria-label="Back to your resumes">${I.back}</button><input id="rname" aria-label="Resume name" maxlength="80" value="${esc(r.name)}" autocomplete="off"><button class="ib" data-act="undo" aria-label="Undo">${I.undo}</button><button class="ib" data-act="redo" aria-label="Redo">${I.redo}</button><button class="btn" data-act="pdf">PDF</button></header>
     <div class="tabs" role="tablist">${[['edit', 'Edit', 'edit'], ['design', 'Design', 'look'], ['preview', 'Preview', 'eye']].map(([k, l, i]) => `<button class="tab" role="tab" data-act="tab" data-v="${k}" aria-selected="${k === 'edit'}">${I[i]}${l}</button>`).join('')}</div>
@@ -156,7 +156,7 @@ function itemHTML(s, i, j, K) {
 function letterForm() {
   const l = cur.letter;
   return `<p class="note" style="margin-bottom:16px">Your name and contact details come from the resume, and the letter uses the same template.</p><div class="grid">${fld('l.to', 'Who it is to', l.to, 'Hiring Manager', 'w2')}${fld('l.company', 'Company', l.company, '', 'w2')}${fld('l.address', 'Company address', l.address, '', 'w2')}${fld('l.date', 'Date', l.date, today(), 'w2')}${fld('l.subject', 'Subject line', l.subject, 'Application for store manager', 'w2')}
-  ${rich('l.html', 'Letter', l.html, 'Dear Hiring Manager, ...')}<label class="fl w2"><span>Sign-off</span><textarea class="in" rows="2" data-p="l.sign" placeholder="Sincerely,&#10;Your name">${esc(l.sign)}</textarea></label></div>${richText(l.html) ? '' : '<div class="adds"><button class="btn soft" data-act="starter">Start from an outline</button></div>'}`;
+  ${rich('l.html', 'Letter', l.html, 'Dear Hiring Manager, ...')}<label class="fl w2"><span>Sign-off</span><textarea class="in" rows="2" data-p="l.sign" placeholder="Sincerely,&#10;Your name">${esc(l.sign)}</textarea></label></div>${richText(l.html) ? '' : '<div class="adds"><button class="btn soft" data-act="starter">Start from an outline</button></div>'}<p class="note extra">Already have the text? <button class="now" data-act="paste">Paste it from an AI or a document</button></p>`;
 }
 const SWATCH = ['#1b1c1f', '#1f3a5f', '#2b50d8', '#1d7a8c', '#0f6b5c', '#3f5135', '#b3401f', '#d0103a', '#5a1f2b', '#6a2c91', '#e8442e', '#e0a100'];
 function design() {
@@ -243,9 +243,9 @@ const act = {
   fmt: b => { const c = $('.ce', b.closest('.rt')); if (!c.contains(document.activeElement) && document.activeElement !== c) c.focus(); document.execCommand(b.dataset.v); c.dispatchEvent(new Event('input', { bubbles: true })); },
   phrases: b => { phraseFor = $('.ce', b.closest('.rt')).dataset.r; phraseDlg(phraseCat); }, phcat: b => phraseDlg(b.dataset.v),
   phrase: b => { const [o, k] = target(phraseFor); if (!o) return; o[k] = cleanRich(o[k] + li(esc(b.textContent))); b.disabled = true; const c = $(`[data-r="${phraseFor}"]`); if (c) c.innerHTML = o[k]; changed(true); },
-  paste: () => pasteDlg(), copyprompt: b => copyText(AI_PROMPT($('#pabout').value), $('#pprompt'), b),
-  readpaste: () => { pasted = $('#ptext').value; found = readResume(pasted); reviewDlg(); }, pasteback: () => pasteDlg(), pastemode: b => { pasteMode = b.dataset.v; $$('[data-act=pastemode]', dlg).forEach(x => x.setAttribute('aria-pressed', x === b)); },
-  usepaste: () => usePaste(), pastelist: b => listDlg(secOf(b)), uselist: () => useList(),
+  paste: () => pasteDlg(), copyprompt: b => copyText(ui.kind === 'letter' ? AI_LETTER(cur, $('#pabout').value) : AI_PROMPT($('#pabout').value), $('#pprompt'), b),
+  readpaste: () => { if (ui.kind === 'letter') { letterText = $('#ptext').value; found = readLetter(letterText, cur.d); return letterReview(); } pasted = $('#ptext').value; found = readResume(pasted); reviewDlg(); }, pasteback: () => pasteDlg(), pastemode: b => { pasteMode = b.dataset.v; $$('[data-act=pastemode]', dlg).forEach(x => x.setAttribute('aria-pressed', x === b)); },
+  usepaste: () => ui.kind === 'letter' ? useLetter() : usePaste(), pastelist: b => listDlg(secOf(b)), uselist: () => useList(),
   photo: () => $('#pickPhoto').click(), nophoto: () => { cur.d.photo = ''; undoable('Photo removed'); },
   starter: () => { const l = cur.letter, d = cur.d; l.date ||= today(); l.sign ||= 'Sincerely,\n' + (d.name || 'Your name'); l.html = cleanRich(`<p>Dear ${esc(l.to || 'Hiring Manager')},</p><p>I am applying for the [job title] role${l.company ? ' at ' + esc(l.company) : ''}. I am ${d.title ? 'an experienced ' + esc(d.title.toLowerCase()) : 'a [your current role]'} and I am interested because [reason].</p><p>In my last role I [your best result, with a number]. I also [a second strength the job advert asks for].</p><p>I would be glad to talk about how I can help. Thank you for your time.</p>`); redraw(); },
   tpl: b => { cur.tpl = b.dataset.v; cur.accent = cur.font = cur.skill = ''; redraw(); }, accent: b => { cur.accent = b.dataset.v; redraw(); }, font: b => { cur.font = b.dataset.v; redraw(); }, skill: b => { cur.skill = b.dataset.v; redraw(); }, paper: b => { cur.paper = b.dataset.v; redraw(); },
@@ -262,9 +262,33 @@ function addItem(s) {
 let pasted = '', aboutMe = '', found = null, pasteMode = 'add', listFor = '';
 async function copyText(t, box, b) { try { await navigator.clipboard.writeText(t); b.textContent = 'Copied. Now paste it into any AI'; setTimeout(() => { b.textContent = 'Copy the request'; }, 5000); } catch { box.value = t; box.hidden = false; box.focus(); box.select(); } }
 function pasteDlg() {
+  if (ui.kind === 'letter') return letterDlg();
   sheetDlg(`<h2>Paste your resume text</h2><p class="note">Use an AI answer, an old resume or your own notes. You can check it before anything changes.</p>
     <details class="ask" ${aboutMe ? 'open' : ''}><summary>Need the text? Ask an AI for it</summary><label class="fl"><span>About you (optional)</span><textarea class="in" id="pabout" rows="3" placeholder="Jobs, schools, skills, and the job you want">${esc(aboutMe)}</textarea></label><button class="btn soft" data-act="copyprompt">Copy the request</button><p class="note">Paste it into any AI, then copy the whole answer back here.</p><textarea class="in" id="pprompt" rows="4" readonly hidden aria-label="Request to copy"></textarea></details>
     <label class="fl" style="margin-top:14px"><span>Text to use</span><textarea class="in" id="ptext" rows="8" placeholder="Paste here">${esc(pasted)}</textarea></label><div class="st"><button class="btn" id="pgo" data-act="readpaste" ${pasted.trim() ? '' : 'disabled'}>Check it</button></div>`);
+}
+// the same steps for the cover letter
+let letterText = '', advert = '';
+const LPARTS = [['to', 'Who it is to'], ['company', 'Company'], ['address', 'Company address'], ['date', 'Date'], ['subject', 'Subject line'], ['html', 'Letter'], ['sign', 'Sign-off']];
+function letterDlg() {
+  sheetDlg(`<h2>Paste your cover letter</h2><p class="note">Use an AI answer, an old letter or your own notes. You can check it before anything changes.</p>
+    <details class="ask" ${advert ? 'open' : ''}><summary>Need the text? Ask an AI for it</summary><label class="fl"><span>The job (optional)</span><textarea class="in" id="pabout" rows="4" placeholder="Paste the job advert, or write the job title and company">${esc(advert)}</textarea></label><button class="btn soft" data-act="copyprompt">Copy the request</button><p class="note">It includes your name, profile, jobs, education and skills from this resume, so the AI can use them. Your contact details and references are left out. Paste it into any AI, then copy the whole answer back here.</p><textarea class="in" id="pprompt" rows="4" readonly hidden aria-label="Request to copy"></textarea></details>
+    <label class="fl" style="margin-top:14px"><span>Text to use</span><textarea class="in" id="ptext" rows="8" placeholder="Paste here">${esc(letterText)}</textarea></label><div class="st"><button class="btn" id="pgo" data-act="readpaste" ${letterText.trim() ? '' : 'disabled'}>Check it</button></div>`);
+}
+function letterReview() {
+  const l = cur.letter, parts = LPARTS.filter(([k]) => found[k]), old = k => k === 'html' ? richText(l.html) : l[k].trim(), now = k => k === 'html' ? richText(found.html) : found[k];
+  if (!parts.length) return sheetDlg('<h2>Nothing to fill in yet</h2><p class="note">I could not find a letter in that text. It works best when it starts with a greeting such as Dear Hiring Manager.</p><div class="st"><button class="btn" data-act="pasteback">Go back to the text</button></div>');
+  const clash = parts.some(([k]) => old(k) && old(k) !== now(k));
+  sheetDlg(`<h2>Check your letter</h2><p class="note">Untick anything you don't want. You can edit it all afterwards.</p><ul class="fnd">${parts.map(([k, t]) => `<li><label class="ck"><input type="checkbox" data-f="${k}" checked><span>${t}${old(k) && old(k) !== now(k) ? ' <small>replaces yours</small>' : ''}</span></label><div class="pv">${k === 'html' ? richLines(found.html).map(x => `<div>${x.li ? '• ' : ''}${esc(x.t.trim())}</div>`).join('') : esc(found[k]).replace(/\n/g, '<br>')}</div></li>`).join('')}</ul>
+    ${parts.some(([k]) => /\[[^\]\n]{2,}\]/.test(now(k))) ? '<p class="warn">Some text is still in [brackets]. Fill those in after adding.</p>' : ''}${clash ? '<p class="warn">You already have some of this. Ticked parts replace what is there now.</p>' : ''}
+    <div class="st"><button class="btn" data-act="usepaste">${clash ? 'Replace ticked parts' : 'Use this letter'}</button><button class="btn alt" data-act="pasteback">Back to the text</button></div>`);
+  dlg.scrollTop = 0;
+}
+function useLetter() {
+  const on = $$('[data-f]', dlg).filter(x => x.checked).map(x => x.dataset.f); clearTimeout(hTimer); commit(); const before = at;
+  for (const k of on) cur.letter[k] = found[k]; if (on.includes('html')) cur.letter.date ||= today();
+  dlg.close(); redraw(); $('.pane').scrollTop = 0; letterText = '';
+  if (at > before) toast('Added to your letter', 'Undo', () => cur && step(-1)); else toast('Nothing changed');
 }
 const LABEL = { name: 'Name', title: 'Job title', email: 'Email', phone: 'Phone', city: 'City', linkedin: 'LinkedIn', site: 'Website' };
 const filled = s => KINDS[s.k].text ? !!richText(s.html) : s.items.some(itemFull), homeOf = f => cur.sections.find(s => s.k === f.k && (f.k !== 'custom' || s.title.trim().toLowerCase() === f.title.trim().toLowerCase()));
@@ -303,9 +327,9 @@ function listPreview() {
   $('#pfound').innerHTML = fresh.map(i => `<div>${esc([i.a, s.k === 'skills' ? LEVELS[i.lv] : i.b, i.c, [i.from, i.to].filter(has).join(' – ')].filter(has).join(', '))}${i.html ? ` <small>${esc(richText(i.html).slice(0, 90))}</small>` : ''}</div>`).join('') + (all.length > fresh.length ? `<div><small>${all.length - fresh.length} already in your list</small></div>` : '');
 }
 function useList() { const { s, fresh } = listFound(); if (!fresh.length) return; s.items = [...s.items.filter(itemFull), ...fresh]; ui.open = s.id; ui.item = ''; dlg.close(); undoable(`Added ${fresh.length}`); }
-dlg.addEventListener('input', e => { const t = e.target; if (t.id === 'ptext') { pasted = t.value; $('#pgo').disabled = !t.value.trim(); } if (t.id === 'pabout') aboutMe = t.value; if (t.id === 'plist') listPreview(); });
+dlg.addEventListener('input', e => { const t = e.target; if (t.id === 'ptext') { if (ui.kind === 'letter') letterText = t.value; else pasted = t.value; $('#pgo').disabled = !t.value.trim(); } if (t.id === 'pabout') { if (ui.kind === 'letter') advert = t.value; else aboutMe = t.value; } if (t.id === 'plist') listPreview(); });
 dlg.addEventListener('paste', e => {
-  const t = e.target; if (t.id !== 'ptext' && t.id !== 'plist') return; const h = e.clipboardData.getData('text/html'); if (!/<(li|h[1-6]|table)\b/i.test(h)) return;
+  const t = e.target; if (t.id !== 'ptext' && t.id !== 'plist') return; const h = e.clipboardData.getData('text/html'); if (!/<(li|h[1-6]|table|p)\b/i.test(h)) return;
   e.preventDefault(); t.setRangeText(htmlToText(h), t.selectionStart, t.selectionEnd, 'end'); t.dispatchEvent(new Event('input', { bubbles: true }));
 });
 const show = id => $(id === 'd' ? '.sec' : `[data-sec="${id}"]`)?.scrollIntoView({ block: 'start' });
